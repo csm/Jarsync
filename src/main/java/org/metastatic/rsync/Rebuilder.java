@@ -110,26 +110,29 @@ public class Rebuilder
     rebuild(OutputStream out, File oldFile, List<Delta> deltas)
             throws IOException
     {
-        RandomAccessFile f = new RandomAccessFile(oldFile, "r");
         Delta[] darray = deltas.toArray(new Delta[0]);
         Arrays.sort(darray, new OffsetComparator());
         byte[] buf = new byte[1024];
 
-        for (int i = 0; i < darray.length; i++)
+        try (RandomAccessFile f = new RandomAccessFile(oldFile, "r"))
         {
-            if (darray[i] instanceof DataBlock)
+            for (Delta delta : darray)
             {
-                out.write(((DataBlock) darray[i]).getData());
-            } else
-            {
-                f.seek(((Offsets) darray[i]).getOldOffset());
-                int len = 0, total = 0;
-                do
+                if (delta instanceof DataBlock)
                 {
-                    len = f.read(buf);
-                    total += len;
-                    out.write(buf, 0, len);
-                } while (total < darray[i].getBlockLength());
+                    out.write(((DataBlock) delta).getData());
+                } else
+                {
+                    f.seek(((Offsets) delta).getOldOffset());
+                    int remaining = delta.getBlockLength();
+                    while (remaining > 0)
+                    {
+                        int len = Math.min(buf.length, remaining);
+                        f.readFully(buf, 0, len);
+                        out.write(buf, 0, len);
+                        remaining -= len;
+                    }
+                }
             }
         }
     }
@@ -177,8 +180,10 @@ public class Rebuilder
         {
         }
 
+        long length = 0;
         for (Delta o : deltas)
         {
+            length = Math.max(length, o.getWriteOffset() + o.getBlockLength());
             if (o instanceof DataBlock)
             {
                 long off = ((DataBlock) o).getOffset();
@@ -195,11 +200,14 @@ public class Rebuilder
                 long off2 = ((Offsets) o).getNewOffset();
                 byte[] buf = new byte[len];
                 in.seek(off1);
-                in.read(buf);
+                in.readFully(buf);
                 out.seek(off2);
                 out.write(buf);
             }
         }
+
+        // Drop anything left over from a longer file that was already there.
+        out.setLength(length);
 
         if (in != null)
             in.close();
@@ -218,9 +226,9 @@ public class Rebuilder
     {
         final boolean copyOnly = !file.exists();
         RandomAccessFile f = new RandomAccessFile(file, "rw");
-        List<Offsets> offsets = new LinkedList<Offsets>();
-        List<DataBlock> dataBlocks = new LinkedList<DataBlock>();
-        TreeMap<Offsets, Set<Offsets>> digraph = new TreeMap<Offsets, Set<Offsets>>(new OffsetComparator());
+        List<Offsets> offsets = new LinkedList<>();
+        List<DataBlock> dataBlocks = new LinkedList<>();
+        TreeMap<Offsets, Set<Offsets>> digraph = new TreeMap<>(new OffsetComparator());
         long newFileLength = 0;
 
         for (Delta o : deltas)
@@ -230,7 +238,7 @@ public class Rebuilder
                 if (copyOnly)
                     throw new IOException("original file does not exist.");
                 offsets.add((Offsets) o);
-                digraph.put((Offsets) o, new HashSet());
+                digraph.put((Offsets) o, new HashSet<>());
                 newFileLength = Math.max(newFileLength,
                         ((Offsets) o).getNewOffset() + ((Offsets) o).getBlockLength());
             } else if (o instanceof DataBlock)
@@ -243,9 +251,8 @@ public class Rebuilder
 
         if (copyOnly)
         {
-            for (Iterator i = dataBlocks.iterator(); i.hasNext(); )
+            for (DataBlock d : dataBlocks)
             {
-                DataBlock d = (DataBlock) i.next();
                 f.seek(d.getWriteOffset());
                 f.write(d.getData());
             }
@@ -258,13 +265,11 @@ public class Rebuilder
         }
 
         // build the digraph
-        for (Iterator i = offsets.iterator(); i.hasNext(); )
+        for (Offsets o1 : offsets)
         {
-            Offsets o1 = (Offsets) i.next();
             Set<Offsets> adj = digraph.get(o1);
-            for (Iterator j = offsets.iterator(); j.hasNext(); )
+            for (Offsets o2 : offsets)
             {
-                Offsets o2 = (Offsets) j.next();
                 if (o1 == o2) continue;
                 if (conflict(o1, o2))
                 {
@@ -282,7 +287,7 @@ public class Rebuilder
             Offsets o = (Offsets) o1;
             byte[] buf = new byte[o.getBlockLength()];
             f.seek(o.getOldOffset());
-            f.read(buf);
+            f.readFully(buf);
             dataBlocks.add(new DataBlock(o.getNewOffset(), buf));
         }
 
@@ -291,7 +296,7 @@ public class Rebuilder
             Offsets o = (Offsets) o1;
             byte[] buf = new byte[o.getBlockLength()];
             f.seek(o.getOldOffset());
-            f.read(buf);
+            f.readFully(buf);
             f.seek(o.getNewOffset());
             f.write(buf);
         }
@@ -318,11 +323,8 @@ public class Rebuilder
      */
     private static boolean conflict(Offsets o1, Offsets o2)
     {
-        return (o1.getNewOffset() >= o2.getOldOffset()
-                && o1.getNewOffset() <= o2.getOldOffset() + o2.getBlockLength())
-                || (o1.getNewOffset() + o1.getBlockLength() >= o2.getOldOffset()
-                && o1.getNewOffset() + o1.getBlockLength() <= o2.getOldOffset()
-                + o2.getBlockLength());
+        return o1.getNewOffset() < o2.getOldOffset() + o2.getBlockLength()
+                && o2.getOldOffset() < o1.getNewOffset() + o1.getBlockLength();
     }
 
     // Private inner classes.
@@ -407,9 +409,9 @@ public class Rebuilder
         TopologicalSorter(Map<Offsets, Set<Offsets>> graph)
         {
             this.graph = graph;
-            colors = new HashMap<Offsets, Color>();
-            finished = new LinkedList<Offsets>();
-            cycleNodes = new HashSet<Offsets>();
+            colors = new HashMap<>();
+            finished = new LinkedList<>();
+            cycleNodes = new HashSet<>();
         }
 
         // Instance methods.
@@ -515,12 +517,8 @@ public class Rebuilder
             long offset2 = 0;
             offset1 = o1.getWriteOffset();
             offset2 = o2.getWriteOffset();
-            return (int) (offset1 - offset2);
+            return Long.compare(offset1, offset2);
         }
 
-        public boolean equals(Object o)
-        {
-            return (o instanceof OffsetComparator);
-        }
     }
 }

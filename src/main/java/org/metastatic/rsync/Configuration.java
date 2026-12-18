@@ -280,7 +280,7 @@ public class Configuration implements Cloneable
         this.blockLength = that.blockLength;
         this.doRunLength = that.doRunLength;
         this.strongSumLength = that.strongSumLength;
-        this.checksumSeed = (byte[]) (that.checksumSeed != null
+        this.checksumSeed = (that.checksumSeed != null
                 ? that.checksumSeed.clone()
                 : null);
         this.chunkSize = that.chunkSize;

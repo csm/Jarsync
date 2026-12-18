@@ -123,7 +123,7 @@ public class Generator
         int count = (len + (config.blockLength - 1)) / config.blockLength;
         int remainder = len % config.blockLength;
         int offset = off;
-        List<ChecksumLocation> sums = new ArrayList<ChecksumLocation>(count);
+        List<ChecksumLocation> sums = new ArrayList<>(count);
 
         for (int i = 0; i < count; i++)
         {
@@ -148,28 +148,10 @@ public class Generator
      */
     public List<ChecksumLocation> generateSums(File f) throws IOException
     {
-        long len = f.length();
-        int count = (int) ((len + (config.blockLength + 1)) / config.blockLength);
-        long offset = 0;
-        FileInputStream fin = new FileInputStream(f);
-        List<ChecksumLocation> sums = new ArrayList<ChecksumLocation>(count);
-        int n = (int) Math.min(len, config.blockLength);
-        byte[] buf = new byte[n];
-
-        for (int i = 0; i < count; i++)
+        try (InputStream in = new FileInputStream(f))
         {
-            int l = fin.read(buf, 0, n);
-            if (l == -1) break;
-            ChecksumLocation location = generateSum(buf, 0, Math.min(l, n), offset, i);
-
-            sums.add(location);
-            len -= n;
-            offset += n;
-            n = (int) Math.min(len, config.blockLength);
+            return generateSums(in);
         }
-
-        fin.close();
-        return sums;
     }
 
     /**
@@ -182,20 +164,15 @@ public class Generator
      */
     public List<ChecksumLocation> generateSums(InputStream in) throws IOException
     {
-        List<ChecksumLocation> sums = null;
-        byte[] buf = new byte[config.blockLength * config.blockLength];
+        List<ChecksumLocation> sums = new ArrayList<>();
+        byte[] buf = new byte[config.blockLength];
         long offset = 0;
-        int len = 0;
+        int len;
 
-        while ((len = in.read(buf)) != -1)
+        // readNBytes only returns less than a block at the end of the stream.
+        while ((len = in.readNBytes(buf, 0, buf.length)) > 0)
         {
-            if (sums == null)
-            {
-                sums = generateSums(buf, 0, len, offset);
-            } else
-            {
-                sums.addAll(generateSums(buf, 0, len, offset));
-            }
+            sums.add(generateSum(buf, 0, len, offset, sums.size()));
             offset += len;
         }
 

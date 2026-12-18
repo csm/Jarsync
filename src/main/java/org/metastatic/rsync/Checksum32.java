@@ -119,10 +119,10 @@ public class Checksum32 implements RollingChecksum, Cloneable, java.io.Serializa
         this.b = that.b;
         this.l = that.l;
         this.k = that.k;
-        this.block = (that.block != null) ? (byte[]) ((byte[]) that.block).clone() : null;
+        this.block = (that.block != null) ? that.block.clone() : null;
         this.new_index = that.new_index;
         this.new_block = (that.new_block != null)
-                ? (byte[]) ((byte[]) that.new_block).clone() : null;
+                ? that.new_block.clone() : null;
     }
 
     // Public instance methods.
@@ -225,8 +225,14 @@ public class Checksum32 implements RollingChecksum, Cloneable, java.io.Serializa
         }
     }
 
+    public int hashCode()
+    {
+        return 31 * a + b;
+    }
+
     public boolean equals(Object o)
     {
-        return ((Checksum32) o).a == a && ((Checksum32) o).b == b;
+        return o instanceof Checksum32
+                && ((Checksum32) o).a == a && ((Checksum32) o).b == b;
     }
 }

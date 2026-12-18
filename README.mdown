@@ -1,10 +1,9 @@
-[![Build Status](https://travis-ci.org/csm/Jarsync.svg?branch=master)](https://travis-ci.org/csm/Jarsync) [![MIT License](http://img.shields.io/badge/license-mit-blue.svg)](http://badges.mit-license.org) [![Clojars Project](https://img.shields.io/clojars/v/org.metastatic/jarsync.svg)](https://clojars.org/org.metastatic/jarsync)
+[![CI](https://github.com/csm/Jarsync/actions/workflows/ci.yml/badge.svg)](https://github.com/csm/Jarsync/actions/workflows/ci.yml) [![MIT License](http://img.shields.io/badge/license-mit-blue.svg)](http://badges.mit-license.org) [![Clojars Project](https://img.shields.io/clojars/v/org.metastatic/jarsync.svg)](https://clojars.org/org.metastatic/jarsync)
 
 # Jarsync -- rsync in Java
 
 This is a simple Java API that implements the basics of the [rsync](http://rsync.samba.org) algorithm.
 
-This is still kind of a stub while we resurrect this twelve-year-old (!) project. Stay tuned, we might actually
-update this fully someday!
+Requires Java 17 or later. Build and test with `mvn verify`.
 
 Take a look at the [Javadocs](http://csm.github.io/Jarsync).

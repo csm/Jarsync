@@ -27,7 +27,7 @@ public interface version {
    // Constants.
    // -----------------------------------------------------------------------
 
-   public static final String VERSION = "0.5.0";
+   public static final String VERSION = "0.6.0";
 
-   public static final double VERSION_DOUBLE = 0.5;
+   public static final double VERSION_DOUBLE = 0.6;
 }

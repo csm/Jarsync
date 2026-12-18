@@ -58,7 +58,7 @@ public final class Matcher {
     * @param config The {@link Configuration} for this Matcher.
     */
    public Matcher(Configuration config) {
-      deltas = new LinkedList<Delta>();
+      deltas = new LinkedList<>();
       matcher = new MatcherStream(config);
       matcher.addListener(new Callback(deltas));
       chunkSize = config.chunkSize;
@@ -97,7 +97,7 @@ public final class Matcher {
          matcher.doFinal();
       } catch (ListenerException shouldNotHappen) {
       }
-      return new LinkedList<Delta>(deltas);
+      return new LinkedList<>(deltas);
    }
 
    /**
@@ -109,7 +109,9 @@ public final class Matcher {
     * @throws IOException If <i>filename</i> cannot be read.
     */
    public List<Delta> hashSearch(List<ChecksumLocation> sums, String filename) throws IOException {
-      return hashSearch(sums, new FileInputStream(filename));
+      try (InputStream in = new FileInputStream(filename)) {
+         return hashSearch(sums, in);
+      }
    }
 
    /**
@@ -121,7 +123,9 @@ public final class Matcher {
     * @throws IOException If <i>f</i> cannot be read.
     */
    public List<Delta> hashSearch(List<ChecksumLocation> sums, File f) throws IOException {
-      return hashSearch(sums, new FileInputStream(f));
+      try (InputStream in = new FileInputStream(f)) {
+         return hashSearch(sums, in);
+      }
    }
 
    /**
@@ -144,7 +148,7 @@ public final class Matcher {
          matcher.doFinal();
       } catch (ListenerException shouldNeverHappen) {
       }
-      return new LinkedList<Delta>(deltas);
+      return new LinkedList<>(deltas);
    }
 
    // Inner classes.

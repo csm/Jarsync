@@ -1,3 +1,19 @@
+0.6.0 (unreleased)
+
+	* Requires Java 17. Guava and JUnit updated; unused Jackson
+	  dependency removed.
+	* Generator: signatures no longer depend on read sizes; empty input
+	  gives an empty list rather than null; sequence numbers count up
+	  across a whole stream.
+	* Rebuilder: fix rebuilding from a file to a stream, stale data left
+	  in a longer output file, and a missed in-place conflict.
+	* rdiff: fix both -p (pipe) modes and parsing with short reads.
+	* Fix block lengths longer than the chunk size, DataBlock built from
+	  part of an array, MappedRebuilderStream seeking backwards,
+	  ChecksumDecoder and DeltaDecoder.getInstance, TwoKeyMap.remove of a
+	  missing key, and equals() against other types.
+	* ChecksumDecoder.getInstance now returns a ChecksumDecoder.
+
 ChangeLog for JARSYNC.
 
 $Id$

@@ -92,12 +92,12 @@ public abstract class DeltaEncoder
             throw new IllegalArgumentException();
         try
         {
-            Class clazz = Class.forName(System.getProperty(PROPERTY + encoding));
+            Class<?> clazz = Class.forName(System.getProperty(PROPERTY + encoding));
             if (!DeltaEncoder.class.isAssignableFrom(clazz))
                 throw new IllegalArgumentException(clazz.getName() +
                         ": not a subclass of " +
                         DeltaEncoder.class.getName());
-            Constructor c = clazz.getConstructor(new Class[]{Configuration.class,
+            Constructor<?> c = clazz.getConstructor(new Class<?>[]{Configuration.class,
                     OutputStream.class});
             return (DeltaEncoder) c.newInstance(new Object[]{config, out});
         } catch (ClassNotFoundException cnfe)

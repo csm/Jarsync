@@ -114,7 +114,7 @@ public class TwoKeyMap<T> implements java.io.Serializable, Map<ChecksumPair, T>
      * @version 1.0
      * @since 1.1
      */
-    public static class StrongKey implements java.io.Serializable, Comparable
+    public static class StrongKey implements java.io.Serializable, Comparable<StrongKey>
     {
 
         // Constants and variables.
@@ -170,7 +170,7 @@ public class TwoKeyMap<T> implements java.io.Serializable, Map<ChecksumPair, T>
         public void setBytes(byte[] key)
         {
             if (key != null)
-                this.key = (byte[]) key.clone();
+                this.key = key.clone();
             else
                 this.key = key;
         }
@@ -260,11 +260,8 @@ public class TwoKeyMap<T> implements java.io.Serializable, Map<ChecksumPair, T>
          * @throws java.lang.ClassCastException If o is not a StrongKey.
          * @since 1.0
          */
-        public int compareTo(Object o)
+        public int compareTo(StrongKey sk)
         {
-            if (!(o instanceof StrongKey))
-                throw new ClassCastException(o.getClass().getName());
-            StrongKey sk = (StrongKey) o;
             if (key == sk.key) return 0;
             if (key == null) return 1;
             if (sk.key == null) return -1;
@@ -287,7 +284,7 @@ public class TwoKeyMap<T> implements java.io.Serializable, Map<ChecksumPair, T>
      */
     public TwoKeyMap()
     {
-        map = new HashMap<Integer, Map<StrongKey, Value<T>>>();
+        map = new HashMap<>();
     }
 
     /**
@@ -349,11 +346,11 @@ public class TwoKeyMap<T> implements java.io.Serializable, Map<ChecksumPair, T>
         Map<StrongKey, Value<T>> m = map.get(key.getWeak() & 0xFFFF);
         if (m == null)
         {
-            m = new HashMap<StrongKey, Value<T>>();
+            m = new HashMap<>();
             map.put(key.getWeak() & 0xFFFF, m);
         }
         StrongKey strongKey = new StrongKey(key.getStrong());
-        Value<T> old = m.put(strongKey, new Value(key.getWeak(), value));
+        Value<T> old = m.put(strongKey, new Value<>(key.getWeak(), value));
         if (old != null)
             return old.value;
         return null;
@@ -505,6 +502,7 @@ public class TwoKeyMap<T> implements java.io.Serializable, Map<ChecksumPair, T>
     {
         try
         {
+            @SuppressWarnings("unchecked")
             Map<ChecksumPair, T> m = (Map<ChecksumPair, T>) o;
             return entrySet().equals(m.entrySet());
         }
@@ -610,7 +608,7 @@ public class TwoKeyMap<T> implements java.io.Serializable, Map<ChecksumPair, T>
                 Value<T> ret = m.remove(new StrongKey(key.getStrong()));
                 if (m.isEmpty())
                     map.remove(key.getWeak() & 0xFFFF);
-                return ret.value;
+                return ret != null ? ret.value : null;
             }
             return null;
         }

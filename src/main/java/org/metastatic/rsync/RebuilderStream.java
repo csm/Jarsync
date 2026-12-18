@@ -70,7 +70,7 @@ public class RebuilderStream
      */
     public RebuilderStream()
     {
-        listeners = new LinkedList<RebuilderListener>();
+        listeners = new LinkedList<>();
     }
 
     // Instance methods.

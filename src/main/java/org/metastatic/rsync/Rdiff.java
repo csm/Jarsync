@@ -22,8 +22,6 @@ THE SOFTWARE. */
 
 package org.metastatic.rsync;
 
-import com.google.common.base.Function;
-import com.google.common.collect.Lists;
 import gnu.getopt.Getopt;
 import gnu.getopt.LongOpt;
 
@@ -195,6 +193,7 @@ public class Rdiff
                 case 'h':
                     usage(System.out);
                     System.exit(0);
+                    break;
                 case 'I':
                     break;
                 case 'i':
@@ -225,6 +224,7 @@ public class Rdiff
                 case 'V':
                     version(System.out);
                     System.exit(0);
+                    break;
                 case 'v':
                     verbose = true;
                     break;
@@ -568,7 +568,7 @@ public class Rdiff
                 rdiff.rebuildFile(basis, deltasIn, newFile);
             } else
             {
-                List deltas = rdiff.readDeltas(deltasIn);
+                List<Delta> deltas = rdiff.readDeltas(deltasIn);
                 if (showStats)
                 {
                     int lit = 0;
@@ -725,7 +725,7 @@ public class Rdiff
      */
     public List<ChecksumLocation> readSignatures(InputStream in) throws IOException
     {
-        List<ChecksumLocation> sigs = new LinkedList<ChecksumLocation>();
+        List<ChecksumLocation> sigs = new LinkedList<>();
         int header = readInt(in);
         if (header != SIG_MAGIC)
         {
@@ -743,7 +743,7 @@ public class Rdiff
             try
             {
                 weak = readInt(in);
-                int len = in.read(strong);
+                int len = in.readNBytes(strong, 0, strong.length);
                 if (len < strongSumLength)
                     break;
 
@@ -800,6 +800,13 @@ public class Rdiff
             {
                 throw (IOException) le.getCause();
             }
+        }
+        try
+        {
+            match.doFinal();
+        } catch (ListenerException le)
+        {
+            throw (IOException) le.getCause();
         }
         out.write(0);
     }
@@ -862,7 +869,7 @@ public class Rdiff
      */
     public List<Delta> readDeltas(InputStream in) throws IOException
     {
-        List<Delta> deltas = new LinkedList<Delta>();
+        List<Delta> deltas = new LinkedList<>();
         int header = readInt(in);
         if (header != DELTA_MAGIC)
         {
@@ -872,7 +879,6 @@ public class Rdiff
         int command;
         long offset = 0;
         byte[] buf;
-        int count;
         while ((command = in.read()) != -1)
         {
             switch (command)
@@ -880,23 +886,17 @@ public class Rdiff
                 case OP_END:
                     return deltas;
                 case OP_LITERAL_N1:
-                    buf = new byte[(int) readInt(1, in)];
-                    count = in.read(buf);
-                    assert count == buf.length;
+                    buf = readLiteral(1, in);
                     deltas.add(new DataBlock(offset, buf));
                     offset += buf.length;
                     break;
                 case OP_LITERAL_N2:
-                    buf = new byte[(int) readInt(2, in)];
-                    count = in.read(buf);
-                    assert count == buf.length;
+                    buf = readLiteral(2, in);
                     deltas.add(new DataBlock(offset, buf));
                     offset += buf.length;
                     break;
                 case OP_LITERAL_N4:
-                    buf = new byte[(int) readInt(4, in)];
-                    count = in.read(buf);
-                    assert count == buf.length;
+                    buf = readLiteral(4, in);
                     deltas.add(new DataBlock(offset, buf));
                     offset += buf.length;
                     break;
@@ -919,7 +919,7 @@ public class Rdiff
     {
         File temp = File.createTempFile(".rdiff", null);
         temp.deleteOnExit();
-        final RandomAccessFile f = new RandomAccessFile(temp, "w");
+        final RandomAccessFile f = new RandomAccessFile(temp, "rw");
         RebuilderStream rs = new RebuilderStream();
         rs.setBasisFile(basis);
         rs.addListener(new RebuilderListener()
@@ -940,7 +940,11 @@ public class Rdiff
         long offset = 0;
         byte[] buf;
         boolean end = false;
-        int count;
+        int header = readInt(deltas);
+        if (header != DELTA_MAGIC)
+        {
+            throw new IOException("Bad delta header: 0x" + Integer.toHexString(header));
+        }
         read:
         while ((command = deltas.read()) != -1)
         {
@@ -952,23 +956,17 @@ public class Rdiff
                         end = true;
                         break read;
                     case OP_LITERAL_N1:
-                        buf = new byte[(int) readInt(1, deltas)];
-                        count = deltas.read(buf);
-                        assert count == buf.length;
+                        buf = readLiteral(1, deltas);
                         rs.update(new DataBlock(offset, buf));
                         offset += buf.length;
                         break;
                     case OP_LITERAL_N2:
-                        buf = new byte[(int) readInt(2, deltas)];
-                        count = deltas.read(buf);
-                        assert count == buf.length;
+                        buf = readLiteral(2, deltas);
                         rs.update(new DataBlock(offset, buf));
                         offset += buf.length;
                         break;
                     case OP_LITERAL_N4:
-                        buf = new byte[(int) readInt(4, deltas)];
-                        count = deltas.read(buf);
-                        assert count == buf.length;
+                        buf = readLiteral(4, deltas);
                         rs.update(new DataBlock(offset, buf));
                         offset += buf.length;
                         break;
@@ -1007,7 +1005,7 @@ public class Rdiff
      * @throws java.io.IOException If reading/writing fails.
      */
     public void
-    rebuildFile(File basis, List deltas, OutputStream out)
+    rebuildFile(File basis, List<Delta> deltas, OutputStream out)
             throws IOException
     {
         File temp = Rebuilder.rebuildFile(basis, deltas);
@@ -1133,6 +1131,20 @@ public class Rdiff
             return 4;
         }
         return 8;
+    }
+
+    /**
+     * Read the length of a literal, and then the literal itself.
+     */
+    private static byte[] readLiteral(int lengthBytes, InputStream in) throws IOException
+    {
+        int length = (int) readInt(lengthBytes, in);
+        byte[] buf = in.readNBytes(length);
+        if (buf.length != length)
+        {
+            throw new EOFException("truncated literal");
+        }
+        return buf;
     }
 
     /**

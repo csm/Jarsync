@@ -189,12 +189,12 @@ public final class Util
      * @return The value from the map, or an absent value if not present or of
      *         a different type.
      */
-    public static <T> Optional<T> take(Map map, String key, Class<T> type)
+    public static <T> Optional<T> take(Map<?, ?> map, String key, Class<T> type)
     {
         Object value = map.get(key);
         if (value == null || !type.isAssignableFrom(value.getClass()))
             return Optional.absent();
-        return Optional.of((T) value);
+        return Optional.of(type.cast(value));
     }
 
     public static double toMillis(long nanos)

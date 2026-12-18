@@ -172,7 +172,8 @@ public class Offsets implements Delta, java.io.Serializable
      */
     public boolean equals(Object o)
     {
-        return oldOffset == ((Offsets) o).oldOffset
+        return o instanceof Offsets
+                && oldOffset == ((Offsets) o).oldOffset
                 && newOffset == ((Offsets) o).newOffset
                 && blockLength == ((Offsets) o).blockLength;
     }

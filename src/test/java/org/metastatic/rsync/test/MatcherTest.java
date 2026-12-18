@@ -40,7 +40,7 @@ import org.metastatic.rsync.*;
  *
  * @version $Revision $
  */
-public class SimpleTest2
+public class MatcherTest
 {
 
     // Fields.
@@ -48,7 +48,7 @@ public class SimpleTest2
 
     Random rand;
 
-    static Logger logger = Logger.getLogger(SimpleTest2.class.getName());
+    static Logger logger = Logger.getLogger(MatcherTest.class.getName());
 
     // Constructor.
     // -----------------------------------------------------------------------

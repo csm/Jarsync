@@ -89,12 +89,12 @@ public abstract class ChecksumEncoder
             throw new IllegalArgumentException();
         try
         {
-            Class clazz = Class.forName(System.getProperty(PROPERTY + encoding));
+            Class<?> clazz = Class.forName(System.getProperty(PROPERTY + encoding));
             if (!ChecksumEncoder.class.isAssignableFrom(clazz))
                 throw new IllegalArgumentException(clazz.getName() +
                         ": not a subclass of " +
                         ChecksumEncoder.class.getName());
-            Constructor c = clazz.getConstructor(new Class[]{Configuration.class,
+            Constructor<?> c = clazz.getConstructor(new Class<?>[]{Configuration.class,
                     OutputStream.class});
             return (ChecksumEncoder) c.newInstance(new Object[]{config, out});
         } catch (ClassNotFoundException cnfe)

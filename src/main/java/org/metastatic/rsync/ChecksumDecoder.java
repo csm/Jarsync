@@ -81,7 +81,7 @@ public abstract class ChecksumDecoder
      * @throws IllegalArgumentException If the specified encoding cannot
      *                                  be found, or if any of the arguments are inappropriate.
      */
-    public static ChecksumEncoder getInstance(String encoding,
+    public static ChecksumDecoder getInstance(String encoding,
                                               Configuration config,
                                               InputStream in)
     {
@@ -91,14 +91,14 @@ public abstract class ChecksumDecoder
             throw new IllegalArgumentException();
         try
         {
-            Class clazz = Class.forName(System.getProperty(PROPERTY + encoding));
-            if (!ChecksumEncoder.class.isAssignableFrom(clazz))
+            Class<?> clazz = Class.forName(System.getProperty(PROPERTY + encoding));
+            if (!ChecksumDecoder.class.isAssignableFrom(clazz))
                 throw new IllegalArgumentException(clazz.getName() +
                         ": not a subclass of " +
-                        ChecksumEncoder.class.getName());
-            Constructor c = clazz.getConstructor(new Class[]{Configuration.class,
+                        ChecksumDecoder.class.getName());
+            Constructor<?> c = clazz.getConstructor(new Class<?>[]{Configuration.class,
                     InputStream.class});
-            return (ChecksumEncoder) c.newInstance(new Object[]{config, in});
+            return (ChecksumDecoder) c.newInstance(new Object[]{config, in});
         } catch (ClassNotFoundException cnfe)
         {
             throw new IllegalArgumentException("class not found: " +

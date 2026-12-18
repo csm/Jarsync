@@ -30,7 +30,7 @@ public final class JarsyncProvider extends java.security.Provider
 {
     public JarsyncProvider()
     {
-        super("JARSYNC", org.metastatic.rsync.version.VERSION_DOUBLE,
+        super("JARSYNC", org.metastatic.rsync.version.VERSION,
                 "Jarsync provider; implementing MD4, BrokenMD4, xxhash64");
 
         put("MessageDigest.MD4", "org.metastatic.rsync.MD4");

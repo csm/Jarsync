@@ -65,7 +65,7 @@ public class DataBlock implements Delta, java.io.Serializable
     public DataBlock(long offset, byte[] data)
     {
         this.offset = offset;
-        this.data = (byte[]) data.clone();
+        this.data = data.clone();
     }
 
     /**
@@ -82,11 +82,11 @@ public class DataBlock implements Delta, java.io.Serializable
         this.offset = offset;
         if (data.length == len && off == 0)
         {
-            this.data = (byte[]) data.clone();
+            this.data = data.clone();
         } else
         {
             this.data = new byte[len];
-            System.arraycopy(data, 0, this.data, off, len);
+            System.arraycopy(data, off, this.data, 0, len);
         }
     }
 
@@ -172,7 +172,8 @@ public class DataBlock implements Delta, java.io.Serializable
      */
     public boolean equals(Object o)
     {
-        return offset == ((DataBlock) o).offset &&
+        return o instanceof DataBlock &&
+                offset == ((DataBlock) o).offset &&
                 java.util.Arrays.equals(data, ((DataBlock) o).data);
     }
 }

@@ -28,7 +28,6 @@ import java.io.IOException;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 
-import java.util.Iterator;
 
 /**
  * A version of {@link RebuilderStream} that maps large files to memory
@@ -146,15 +145,16 @@ public class MappedRebuilderStream extends RebuilderStream
             } else
             {
                 long offset = ((Offsets) delta).getOldOffset();
-                if (offset + delta.getBlockLength() > mapOffset + mappedFile.capacity())
-                    remapFile(offset);
+                if (offset < mapOffset
+                        || offset + delta.getBlockLength() > mapOffset + mappedFile.capacity())
+                    remapFile(offset, delta.getBlockLength());
                 byte[] buf = new byte[delta.getBlockLength()];
                 mappedFile.position((int) (offset - mapOffset));
                 mappedFile.get(buf);
                 event = new RebuilderEvent(buf, delta.getWriteOffset());
             }
-            for (Iterator i = listeners.iterator(); i.hasNext(); )
-                ((RebuilderListener) i.next()).update(event);
+            for (RebuilderListener listener : listeners)
+                listener.update(event);
         }
     }
 
@@ -162,18 +162,17 @@ public class MappedRebuilderStream extends RebuilderStream
     // -----------------------------------------------------------------------
 
     /**
-     * Remap the file, if the read offset is not currently mapped.
+     * Remap the file, if the block to read is not currently mapped.
      *
-     * @param newOffset The new offset that needs to be read. The mapped
-     *                  region will have this offset in the middle of the buffer.
+     * @param newOffset The offset that needs to be read.
+     * @param length    The number of bytes that need to be read. The mapped
+     *                  region will have this block in the middle.
      */
-    private void remapFile(long newOffset) throws IOException
+    private void remapFile(long newOffset, int length) throws IOException
     {
-        long newLen = Math.min(mapSize, 2 * (basisFile.length() - newOffset));
-        mapOffset = newOffset - (newLen / 2);
-        if (mapOffset < 0)
-            mapOffset = 0;
-        mappedFile = basisFile.getChannel().map(
-                FileChannel.MapMode.READ_ONLY, mapOffset, newLen);
+        long size = Math.max(mapSize, length);
+        mapOffset = Math.max(0, newOffset - (size - length) / 2);
+        mappedFile = basisFile.getChannel().map(FileChannel.MapMode.READ_ONLY,
+                mapOffset, Math.min(size, basisFile.length() - mapOffset));
     }
 }

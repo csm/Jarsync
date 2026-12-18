@@ -25,7 +25,6 @@ package org.metastatic.rsync;
 
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Iterator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -96,9 +95,11 @@ public class MatcherStream
     public MatcherStream(Configuration config)
     {
         this.config = config;
-        this.listeners = new LinkedList<MatcherListener>();
+        this.listeners = new LinkedList<>();
         this.hashtable = new TwoKeyMap<Long>();
-        buffer = new byte[config.chunkSize];
+        // The buffer must hold at least one block.
+        buffer = new byte[config.chunkSize >= config.blockLength
+                ? config.chunkSize : 2 * config.blockLength];
         reset();
     }
 
@@ -186,11 +187,11 @@ public class MatcherStream
                         ndx - config.blockLength);
                 Offsets o = new Offsets(oldOffset,
                         count - config.blockLength, config.blockLength);
-                for (Iterator it = listeners.listIterator(); it.hasNext(); )
+                for (MatcherListener l : listeners)
                 {
                     try
                     {
-                        MatcherListener l = (MatcherListener) it.next();
+                        
                         l.update(new MatcherEvent(d));
                         l.update(new MatcherEvent(o));
                     } catch (ListenerException le)
@@ -212,11 +213,11 @@ public class MatcherStream
             {
                 Offsets o = new Offsets(oldOffset,
                         count - config.blockLength, config.blockLength);
-                for (Iterator it = listeners.listIterator(); it.hasNext(); )
+                for (MatcherListener l : listeners)
                 {
                     try
                     {
-                        MatcherListener l = (MatcherListener) it.next();
+                        
                         l.update(new MatcherEvent(o));
                     } catch (ListenerException le)
                     {
@@ -304,11 +305,11 @@ public class MatcherStream
                             ndx - config.blockLength);
                     Offsets o = new Offsets(oldOffset,
                             count - config.blockLength, config.blockLength);
-                    for (Iterator it = listeners.listIterator(); it.hasNext(); )
+                    for (MatcherListener l : listeners)
                     {
                         try
                         {
-                            MatcherListener l = (MatcherListener) it.next();
+                            
                             l.update(new MatcherEvent(d));
                             l.update(new MatcherEvent(o));
                         } catch (ListenerException le)
@@ -330,11 +331,11 @@ public class MatcherStream
                 {
                     Offsets o = new Offsets(oldOffset.longValue(),
                             count - config.blockLength, config.blockLength);
-                    for (Iterator it = listeners.listIterator(); it.hasNext(); )
+                    for (MatcherListener l : listeners)
                     {
                         try
                         {
-                            MatcherListener l = (MatcherListener) it.next();
+                            
                             l.update(new MatcherEvent(o));
                         } catch (ListenerException le)
                         {
@@ -412,11 +413,11 @@ public class MatcherStream
                 if (off > 0)
                 {
                     DataBlock d = new DataBlock(count - ndx, buffer, 0, off);
-                    for (Iterator it = listeners.listIterator(); it.hasNext(); )
+                    for (MatcherListener l : listeners)
                     {
                         try
                         {
-                            MatcherListener l = (MatcherListener) it.next();
+                            
                             l.update(new MatcherEvent(d));
                         } catch (ListenerException le)
                         {
@@ -435,11 +436,11 @@ public class MatcherStream
                         throw exception;
                 }
                 Offsets o = new Offsets(oldOff, count - len, len);
-                for (Iterator it = listeners.listIterator(); it.hasNext(); )
+                for (MatcherListener l : listeners)
                 {
                     try
                     {
-                        MatcherListener l = (MatcherListener) it.next();
+                        
                         l.update(new MatcherEvent(o));
                     } catch (ListenerException le)
                     {
@@ -459,11 +460,11 @@ public class MatcherStream
             } else
             {
                 DataBlock d = new DataBlock(count - ndx, buffer, 0, ndx);
-                for (Iterator it = listeners.listIterator(); it.hasNext(); )
+                for (MatcherListener l : listeners)
                 {
                     try
                     {
-                        MatcherListener l = (MatcherListener) it.next();
+                        
                         l.update(new MatcherEvent(d));
                     } catch (ListenerException le)
                     {
