@@ -1,10 +1,76 @@
-[![Build Status](https://travis-ci.org/csm/Jarsync.svg?branch=master)](https://travis-ci.org/csm/Jarsync) [![MIT License](http://img.shields.io/badge/license-mit-blue.svg)](http://badges.mit-license.org) [![Clojars Project](https://img.shields.io/clojars/v/org.metastatic/jarsync.svg)](https://clojars.org/org.metastatic/jarsync)
+[![CI](https://github.com/csm/Jarsync/actions/workflows/ci.yml/badge.svg)](https://github.com/csm/Jarsync/actions/workflows/ci.yml) [![MIT License](http://img.shields.io/badge/license-mit-blue.svg)](http://badges.mit-license.org)
 
 # Jarsync -- rsync in Java
 
-This is a simple Java API that implements the basics of the [rsync](http://rsync.samba.org) algorithm.
+Jarsync is a pure Java implementation of the [rsync](https://rsync.samba.org) algorithm,
+with no dependencies. It reads and writes the same signature and delta files as
+[librsync](https://github.com/librsync/librsync) and its `rdiff` tool.
 
-This is still kind of a stub while we resurrect this twelve-year-old (!) project. Stay tuned, we might actually
-update this fully someday!
+It implements the algorithm, not the `rsync` network protocol: it cannot talk to an
+`rsync` server.
 
-Take a look at the [Javadocs](http://csm.github.io/Jarsync).
+Requires Java 17 or later.
+
+## Usage
+
+```java
+import org.metastatic.rsync.Rsync;
+import org.metastatic.rsync.Signature;
+
+// Where the old file is:
+Signature signature = Rsync.signature(oldFile);
+signature.write(signatureFile);
+
+// Where the new file is:
+Rsync.delta(Signature.read(signatureFile), newFile, deltaFile);
+
+// Back where the old file is. The result may be the old file itself.
+Rsync.patch(oldFile, deltaFile, oldFile);
+```
+
+Every step also works on streams and byte arrays. `SignatureOptions` selects the hashes and
+block length, and `DeltaReader` lets you walk through the instructions of a delta.
+
+Things to know:
+
+- Methods never close streams you pass in.
+- Output files are written to a temporary file and then moved into place, so a failed
+  operation leaves the existing file as it was. This needs room for a second copy.
+- Malformed or truncated input raises `RsyncFormatException`.
+- A patch is not verified as a whole. Applying a delta to the wrong basis can silently give
+  wrong data, so compare a hash of the result if that matters.
+- A signature is held in memory, at up to a few hundred bytes per block.
+
+## Command line
+
+```sh
+mvn package
+java -jar target/jarsync-1.0.0-SNAPSHOT.jar signature old old.sig
+java -jar target/jarsync-1.0.0-SNAPSHOT.jar delta old.sig new new.delta
+java -jar target/jarsync-1.0.0-SNAPSHOT.jar patch old new.delta result
+```
+
+Run with `--help` for the options.
+
+## Building
+
+`mvn verify` builds and tests. The tests exchange files with `rdiff` if it is installed
+(`brew install librsync` or `apt install rdiff`), and skip that part if it is not.
+
+## Upgrading from 0.5
+
+1.0 is a new API, and nothing from 0.5 carries over unchanged.
+
+| 0.5 | 1.0 |
+|---|---|
+| `Configuration` | `SignatureOptions` |
+| `Generator`, `GeneratorStream` | `Rsync.signature` |
+| `Matcher`, `MatcherStream` | `Rsync.delta` |
+| `Rebuilder`, `RebuilderStream`, `MappedRebuilderStream` | `Rsync.patch` |
+| `Delta`, `Offsets`, `DataBlock` | `DeltaCommand`, `DeltaReader` |
+| `ChecksumEncoder`/`Decoder`, `DeltaEncoder`/`Decoder` | `Signature.write`/`read` and the librsync formats |
+| `Rdiff` | `org.metastatic.rsync.cli.Rdiff` |
+
+Removed without a replacement: in-place patching without a temporary copy, checksum seeds,
+run-length options, the Murmur3 and "broken MD4" digests, and the JCA provider.
+Signatures made by 0.5 must be regenerated.
