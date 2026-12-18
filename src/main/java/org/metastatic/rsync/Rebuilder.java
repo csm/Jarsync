@@ -265,13 +265,32 @@ public class Rebuilder
         }
 
         // build the digraph
+        List<Offsets> byOldOffset = new ArrayList<>(offsets);
+        byOldOffset.sort(Comparator.comparingLong(Offsets::getOldOffset));
+        long longest = 0;
+        for (Offsets o : offsets)
+        {
+            longest = Math.max(longest, o.getBlockLength());
+        }
         for (Offsets o1 : offsets)
         {
             Set<Offsets> adj = digraph.get(o1);
-            for (Offsets o2 : offsets)
+            // Only blocks that start in this range can read what o1 writes.
+            long from = o1.getNewOffset() - longest;
+            long to = o1.getNewOffset() + o1.getBlockLength();
+            int low = 0, high = byOldOffset.size();
+            while (low < high)
             {
-                if (o1 == o2) continue;
-                if (conflict(o1, o2))
+                int middle = (low + high) >>> 1;
+                if (byOldOffset.get(middle).getOldOffset() <= from)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+            for (int i = low; i < byOldOffset.size() && byOldOffset.get(i).getOldOffset() < to; i++)
+            {
+                Offsets o2 = byOldOffset.get(i);
+                if (o1 != o2 && conflict(o1, o2))
                 {
                     adj.add(o2);
                 }
@@ -477,27 +496,43 @@ public class Rebuilder
         }
 
         /**
-         * DFS_VISIT. Visit a single node in a depth-first search.
+         * DFS_VISIT. Visit a node and everything reachable from it. This keeps
+         * its own stack, since chains of dependent blocks can be very long.
          *
-         * @param u The node to visit.
+         * @param root The node to start from.
          */
-        private void DFSVisit(Offsets u)
+        private void DFSVisit(Offsets root)
         {
-            colors.put(u, Color.Gray);
-            for (Offsets v : graph.get(u))
+            Deque<Offsets> path = new ArrayDeque<>();
+            Deque<Iterator<Offsets>> remaining = new ArrayDeque<>();
+            colors.put(root, Color.Gray);
+            path.push(root);
+            remaining.push(graph.get(root).iterator());
+            while (!path.isEmpty())
             {
-                if (colors.get(v) == Color.White)
+                Offsets u = path.peek();
+                if (remaining.peek().hasNext())
                 {
-                    DFSVisit(v);
-                } else if (colors.get(v) == Color.Gray)
+                    Offsets v = remaining.peek().next();
+                    if (colors.get(v) == Color.White)
+                    {
+                        colors.put(v, Color.Gray);
+                        path.push(v);
+                        remaining.push(graph.get(v).iterator());
+                    } else if (colors.get(v) == Color.Gray)
+                    {
+                        cycleNodes.add(u);
+                    }
+                } else
                 {
-                    cycleNodes.add(u);
+                    path.pop();
+                    remaining.pop();
+                    colors.put(u, Color.Black);
+                    if (!cycleNodes.contains(u))
+                    {
+                        finished.add(u);
+                    }
                 }
-            }
-            colors.put(u, Color.Black);
-            if (!cycleNodes.contains(u))
-            {
-                finished.add(u);
             }
         }
     }

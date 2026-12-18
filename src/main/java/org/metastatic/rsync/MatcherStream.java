@@ -23,8 +23,10 @@ THE SOFTWARE.  */
 
 package org.metastatic.rsync;
 
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -68,6 +70,12 @@ public class MatcherStream
      * The current hashtable.
      */
     protected final TwoKeyMap<Long> hashtable;
+
+    /**
+     * The complete weak sums in {@link #hashtable}, which only indexes by their
+     * lower 16 bits.
+     */
+    private final Set<Integer> weakSums = new HashSet<>();
 
     /**
      * The intermediate byte buffer.
@@ -137,23 +145,25 @@ public class MatcherStream
     public void setChecksums(List<ChecksumLocation> sums)
     {
         hashtable.clear();
+        weakSums.clear();
         if (sums != null)
         {
             for (ChecksumLocation p : sums)
             {
                 hashtable.put(p.getChecksumPair(), p.getOffset());
+                weakSums.add(p.getChecksumPair().getWeak());
             }
         }
     }
 
     /**
-     * Reset this matcher, to be used for another data set.
+     * Reset this matcher, to be used for another data set. The checksums being
+     * searched for are kept; use {@link #setChecksums(List)} to replace them.
      */
     public void reset()
     {
         ndx = 0;
         count = 0L;
-        hashtable.clear();
     }
 
     /**
@@ -501,10 +511,10 @@ public class MatcherStream
      */
     protected Long hashSearch(byte[] block, int off, int len)
     {
-        Integer weakSum = config.weakSum.getValue();
-        if (hashtable.containsKey(weakSum.intValue()))
+        final Integer weakSum = config.weakSum.getValue();
+        if (weakSums.contains(weakSum))
         {
-            logger.log(Level.FINE, "hash hit on weak key: {0}", String.format("%08x", weakSum));
+            logger.log(Level.FINE, () -> String.format("hash hit on weak key: %08x", weakSum));
             config.strongSum.reset();
             if (config.checksumSeed != null && config.isSeedPrefix)
                 config.strongSum.update(config.checksumSeed);
@@ -513,7 +523,7 @@ public class MatcherStream
                 config.strongSum.update(config.checksumSeed);
             byte[] digest = new byte[config.strongSumLength];
             System.arraycopy(config.strongSum.digest(), 0, digest, 0, digest.length);
-            logger.log(Level.FINE, "looking up strong key: {0}", Util.toHexString(digest));
+            logger.log(Level.FINE, () -> "looking up strong key: " + Util.toHexString(digest));
             logger.log(Level.FINE, "hash: {0}", hashtable);
             Long ret = hashtable.get(new ChecksumPair(weakSum, digest));
             logger.log(Level.FINE, "looked up {0}", ret);

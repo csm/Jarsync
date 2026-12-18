@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -170,6 +171,82 @@ public class RegressionTest
         System.arraycopy(old, 200, expected, 0, 100);
         System.arraycopy(old, 10, expected, 100, 20);
         assertArrayEquals(expected, Files.readAllBytes(f.toPath()));
+    }
+
+    @Test
+    public void strongSumIsOnlyComputedForWeakSumMatches() throws Exception
+    {
+        final int[] digests = {0};
+        final MessageDigest md5 = MessageDigest.getInstance("MD5");
+        MessageDigest counting = new MessageDigest("MD5")
+        {
+            @Override protected void engineUpdate(byte input) { md5.update(input); }
+            @Override protected void engineUpdate(byte[] b, int off, int len) { md5.update(b, off, len); }
+            @Override protected byte[] engineDigest() { digests[0]++; return md5.digest(); }
+            @Override protected void engineReset() { md5.reset(); }
+            @Override protected int engineGetDigestLength() { return 16; }
+        };
+        Configuration c = Configuration.Builder.create().strongSum(counting).blockLength(100).build();
+        List<ChecksumLocation> sums = new Generator(c).generateSums(random(1000000, 10));
+        digests[0] = 0;
+        new Matcher(c).hashSearch(sums, random(100000, 11));
+        // Unrelated data: all 32 bits of the weak sum should almost never match.
+        assertTrue(digests[0] + " strong sums computed", digests[0] < 100);
+    }
+
+    @Test
+    public void inPlaceRebuildOfManyDependentBlocks() throws Exception
+    {
+        // Each copy overwrites what the next one reads: one long dependency chain.
+        int blocks = 100000, length = 16;
+        byte[] old = random(blocks * length, 12);
+        byte[] expected = new byte[old.length + length];
+        System.arraycopy(old, 0, expected, length, old.length);
+        List<Delta> deltas = new ArrayList<Delta>();
+        deltas.add(new DataBlock(0, new byte[length]));
+        for (int i = 0; i < blocks; i++)
+        {
+            deltas.add(new Offsets((long) i * length, (long) (i + 1) * length, length));
+        }
+        File f = file(old);
+        Rebuilder.rebuildFileInPlace(f, deltas);
+        assertArrayEquals(expected, Files.readAllBytes(f.toPath()));
+    }
+
+    @Test
+    public void matcherStreamCanBeReused() throws Exception
+    {
+        byte[] old = random(20000, 13), neu = shifted(old);
+        Configuration c = config(700);
+        final List<Delta> deltas = new ArrayList<Delta>();
+        MatcherStream matcher = new MatcherStream(c);
+        matcher.addListener(new MatcherListener()
+        {
+            public void update(MatcherEvent event)
+            {
+                deltas.add(event.getDelta());
+            }
+        });
+        matcher.setChecksums(new Generator(c).generateSums(old));
+
+        // After doFinal(), and after abandoning a stream part way with reset().
+        for (int pass = 0; pass < 3; pass++)
+        {
+            deltas.clear();
+            matcher.update(neu);
+            matcher.doFinal();
+            assertTrue("no blocks reused on pass " + pass, deltas.toString().contains("Offsets"));
+            assertArrayEquals(neu, Rebuilder.rebuild(old, deltas));
+            matcher.update(neu, 0, 1000);
+            matcher.reset();
+        }
+
+        // New checksums replace the old ones.
+        matcher.setChecksums(null);
+        deltas.clear();
+        matcher.update(neu);
+        matcher.doFinal();
+        assertFalse(deltas.toString().contains("Offsets"));
     }
 
     @Test

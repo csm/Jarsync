@@ -105,6 +105,18 @@ public class Rdiff
     public static final byte OP_COPY_N4_N4 = 0x4f;
 
     /**
+     * The first and last copy commands. In between are all combinations of 1, 2,
+     * 4 and 8 byte offsets and lengths.
+     */
+    public static final byte OP_COPY_N1_N1 = 0x45;
+    public static final byte OP_COPY_N8_N8 = 0x54;
+
+    /**
+     * Longer literals and copies are read as several deltas.
+     */
+    private static final int MAX_DELTA_LENGTH = 1 << 20;
+
+    /**
      * The `signature' command.
      */
     public static final String SIGNATURE = "signature";
@@ -437,6 +449,7 @@ public class Rdiff
                     long litBytes = 0;
                     int litCmdBytes = 0;
                     int copy = 0;
+                    int copyCmdBytes = 0;
                     long copyBytes = 0;
                     System.err.print(PROGNAME + ": delta statistics:");
                     for (Delta o : deltas)
@@ -444,6 +457,7 @@ public class Rdiff
                         if (o instanceof Offsets)
                         {
                             copy++;
+                            copyCmdBytes += copyCommandLength((Offsets) o);
                             copyBytes += o.getBlockLength();
                         }
                         else
@@ -461,7 +475,7 @@ public class Rdiff
                     if (copy > 0)
                     {
                         System.err.print(" copy[" + copy + " cmds, " + copyBytes
-                                + " bytes, 0 false, " + copy * 9 + " cmdbytes]");
+                                + " bytes, 0 false, " + copyCmdBytes + " cmdbytes]");
                     }
                     System.err.println();
                 }
@@ -575,6 +589,7 @@ public class Rdiff
                     long litBytes = 0;
                     int litCmdBytes = 0;
                     int copy = 0;
+                    int copyCmdBytes = 0;
                     long copyBytes = 0;
                     System.err.print(PROGNAME + ": patch statistics:");
                     for (Object o : deltas)
@@ -582,6 +597,7 @@ public class Rdiff
                         if (o instanceof Offsets)
                         {
                             copy++;
+                            copyCmdBytes += copyCommandLength((Offsets) o);
                             copyBytes += ((Offsets) o).getBlockLength();
                         }
                         else
@@ -599,7 +615,7 @@ public class Rdiff
                     if (copy > 0)
                     {
                         System.err.print(" copy[" + copy + " cmds, " + copyBytes
-                                + " bytes, 0 false, " + copy * 9 + " cmdbytes]");
+                                + " bytes, 0 false, " + copyCmdBytes + " cmdbytes]");
                     }
                     System.err.println();
                 }
@@ -635,7 +651,7 @@ public class Rdiff
             throws IOException, NoSuchAlgorithmException
     {
         Configuration.Builder builder = Configuration.Builder.create();
-        Configuration c = builder.strongSum(MessageDigest.getInstance("MD4")).weakSum(new Checksum32(CHAR_OFFSET))
+        Configuration c = builder.strongSum(MessageDigest.getInstance("MD4")).weakSum(new Checksum32(CHAR_OFFSET, true))
                                  .blockLength(blockLength).strongSumLength(strongSumLength).build();
         GeneratorStream gen = new GeneratorStream(c);
         gen.addListener(new GeneratorListener()
@@ -709,7 +725,7 @@ public class Rdiff
     {
         Configuration.Builder builder = Configuration.Builder.create();
         Configuration c = builder.strongSum(MessageDigest.getInstance("MD4"))
-                .weakSum(new Checksum32(CHAR_OFFSET))
+                .weakSum(new Checksum32(CHAR_OFFSET, true))
                 .blockLength(blockLength)
                 .strongSumLength(strongSumLength)
                 .build();
@@ -730,7 +746,8 @@ public class Rdiff
         if (header != SIG_MAGIC)
         {
             throw new IOException("Bad signature header: 0x"
-                    + Integer.toHexString(header));
+                    + Integer.toHexString(header) + " (only MD4 with rollsum is"
+                    + " supported: rdiff -H md4 -R rollsum)");
         }
         long off = 0;
         blockLength = readInt(in);
@@ -762,7 +779,7 @@ public class Rdiff
     {
         Configuration.Builder builder = Configuration.Builder.create();
         Configuration c = builder.strongSum(MessageDigest.getInstance("MD4"))
-                .weakSum(new Checksum32(CHAR_OFFSET))
+                .weakSum(new Checksum32(CHAR_OFFSET, true))
                 .blockLength(blockLength)
                 .strongSumLength(strongSumLength)
                 .build();
@@ -853,7 +870,7 @@ public class Rdiff
     {
         Configuration.Builder builder = Configuration.Builder.create();
         Configuration c = builder.strongSum(MessageDigest.getInstance("MD4"))
-                .weakSum(new Checksum32(CHAR_OFFSET))
+                .weakSum(new Checksum32(CHAR_OFFSET, true))
                 .blockLength(blockLength)
                 .strongSumLength(strongSumLength)
                 .build();
@@ -876,39 +893,73 @@ public class Rdiff
             throw new IOException("Bad delta header: 0x" +
                     Integer.toHexString(header));
         }
-        int command;
+        readCommands(in, deltas::add);
+        return deltas;
+    }
+
+    /**
+     * Receives each delta as it is read.
+     */
+    private interface DeltaSink
+    {
+        void accept(Delta delta) throws IOException;
+    }
+
+    /**
+     * Read delta commands, after the header, up to the end command.
+     */
+    private static void readCommands(InputStream in, DeltaSink sink) throws IOException
+    {
         long offset = 0;
-        byte[] buf;
+        int command;
         while ((command = in.read()) != -1)
         {
-            switch (command)
+            if (command == OP_END)
             {
-                case OP_END:
-                    return deltas;
-                case OP_LITERAL_N1:
-                    buf = readLiteral(1, in);
-                    deltas.add(new DataBlock(offset, buf));
-                    offset += buf.length;
-                    break;
-                case OP_LITERAL_N2:
-                    buf = readLiteral(2, in);
-                    deltas.add(new DataBlock(offset, buf));
-                    offset += buf.length;
-                    break;
-                case OP_LITERAL_N4:
-                    buf = readLiteral(4, in);
-                    deltas.add(new DataBlock(offset, buf));
-                    offset += buf.length;
-                    break;
-                case OP_COPY_N4_N4:
-                    int oldOff = (int) readInt(4, in);
-                    int bs = (int) readInt(4, in);
-                    deltas.add(new Offsets(oldOff, offset, bs));
-                    offset += bs;
-                    break;
-                default:
-                    throw new IOException("Bad delta command: 0x" +
-                            Integer.toHexString(command));
+                return;
+            } else if (command < OP_COPY_N1_N1)
+            {
+                // A short literal's length is the command itself.
+                long length = command < OP_LITERAL_N1 ? command
+                        : readInt(1 << (command - OP_LITERAL_N1), in);
+                if (length < 0)
+                {
+                    throw new IOException("Bad literal length.");
+                }
+                while (length > 0)
+                {
+                    int n = (int) Math.min(length, MAX_DELTA_LENGTH);
+                    byte[] buf = in.readNBytes(n);
+                    if (buf.length != n)
+                    {
+                        throw new EOFException("truncated literal");
+                    }
+                    sink.accept(new DataBlock(offset, buf));
+                    offset += n;
+                    length -= n;
+                }
+            } else if (command <= OP_COPY_N8_N8)
+            {
+                int widths = command - OP_COPY_N1_N1;
+                long oldOffset = readInt(1 << (widths / 4), in);
+                long length = readInt(1 << (widths % 4), in);
+                if (oldOffset < 0 || length < 0)
+                {
+                    throw new IOException("Bad copy command.");
+                }
+                // librsync merges adjacent copies; split them into manageable pieces.
+                while (length > 0)
+                {
+                    int n = (int) Math.min(length, MAX_DELTA_LENGTH);
+                    sink.accept(new Offsets(oldOffset, offset, n));
+                    oldOffset += n;
+                    offset += n;
+                    length -= n;
+                }
+            } else
+            {
+                throw new IOException("Bad delta command: 0x" +
+                        Integer.toHexString(command));
             }
         }
         throw new IOException("Didn't recieve RS_OP_END.");
@@ -936,60 +987,24 @@ public class Rdiff
                 }
             }
         });
-        int command;
-        long offset = 0;
-        byte[] buf;
-        boolean end = false;
         int header = readInt(deltas);
         if (header != DELTA_MAGIC)
         {
             throw new IOException("Bad delta header: 0x" + Integer.toHexString(header));
         }
-        read:
-        while ((command = deltas.read()) != -1)
+        readCommands(deltas, delta ->
         {
             try
             {
-                switch (command)
-                {
-                    case OP_END:
-                        end = true;
-                        break read;
-                    case OP_LITERAL_N1:
-                        buf = readLiteral(1, deltas);
-                        rs.update(new DataBlock(offset, buf));
-                        offset += buf.length;
-                        break;
-                    case OP_LITERAL_N2:
-                        buf = readLiteral(2, deltas);
-                        rs.update(new DataBlock(offset, buf));
-                        offset += buf.length;
-                        break;
-                    case OP_LITERAL_N4:
-                        buf = readLiteral(4, deltas);
-                        rs.update(new DataBlock(offset, buf));
-                        offset += buf.length;
-                        break;
-                    case OP_COPY_N4_N4:
-                        int oldOff = (int) readInt(4, deltas);
-                        int bs = (int) readInt(4, deltas);
-                        rs.update(new Offsets(oldOff, offset, bs));
-                        offset += bs;
-                        break;
-                    default:
-                        throw new IOException("Bad delta command: 0x" +
-                                Integer.toHexString(command));
-                }
+                rs.update(delta);
             } catch (ListenerException le)
             {
                 throw (IOException) le.getCause();
             }
-        }
-        if (!end)
-            throw new IOException("Didn't receive RS_OP_END.");
+        });
         f.close();
         FileInputStream fin = new FileInputStream(temp);
-        buf = new byte[CHUNK_SIZE];
+        byte[] buf = new byte[CHUNK_SIZE];
         int len;
         while ((len = fin.read(buf)) != -1)
             out.write(buf, 0, len);
@@ -1075,9 +1090,12 @@ public class Rdiff
     private static void
     writeCopy(Offsets off, OutputStream out) throws IOException
     {
-        out.write(OP_COPY_N4_N4);
-        writeInt(off.getOldOffset(), 4, out);
-        writeInt(off.getBlockLength(), out);
+        int offsetLength = integerLength(off.getOldOffset());
+        int lengthLength = integerLength(off.getBlockLength());
+        out.write(OP_COPY_N1_N1 + 4 * Integer.numberOfTrailingZeros(offsetLength)
+                + Integer.numberOfTrailingZeros(lengthLength));
+        writeInt(off.getOldOffset(), offsetLength, out);
+        writeInt(off.getBlockLength(), lengthLength, out);
     }
 
     /**
@@ -1111,6 +1129,11 @@ public class Rdiff
         out.write(d.getData());
     }
 
+    private static int copyCommandLength(Offsets off)
+    {
+        return 1 + integerLength(off.getOldOffset()) + integerLength(off.getBlockLength());
+    }
+
     /**
      * Check if a long integer needs to be represented by 1, 2, 4 or 8
      * bytes.
@@ -1134,20 +1157,6 @@ public class Rdiff
     }
 
     /**
-     * Read the length of a literal, and then the literal itself.
-     */
-    private static byte[] readLiteral(int lengthBytes, InputStream in) throws IOException
-    {
-        int length = (int) readInt(lengthBytes, in);
-        byte[] buf = in.readNBytes(length);
-        if (buf.length != length)
-        {
-            throw new EOFException("truncated literal");
-        }
-        return buf;
-    }
-
-    /**
      * Read a variable-length integer from the input stream. This method
      * reads <code>len</code> bytes from <code>in</code>, interpolating
      * them as composing a big-endian integer.
@@ -1164,7 +1173,7 @@ public class Rdiff
         {
             int k = in.read();
             if (k == -1) throw new EOFException();
-            i |= (k & 0xff) << 8 * j;
+            i |= (long) (k & 0xff) << 8 * j;
         }
         return i;
     }

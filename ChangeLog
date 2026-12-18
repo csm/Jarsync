@@ -13,6 +13,14 @@
 	  ChecksumDecoder and DeltaDecoder.getInstance, TwoKeyMap.remove of a
 	  missing key, and equals() against other types.
 	* ChecksumDecoder.getInstance now returns a ChecksumDecoder.
+	* Deltas are much faster on data that differs: the strong sum is only
+	  computed when the whole weak sum matches, not just 16 bits of it.
+	* MatcherStream keeps its checksums after doFinal() and reset(), so it
+	  can be reused. Call setChecksums() to replace them.
+	* In-place rebuilding no longer overflows the stack on large files.
+	* rdiff now works with librsync's MD4 and "rollsum" signatures, reads
+	  and writes all of its delta commands, and handles offsets past 4 GB.
+	  Signatures written by earlier versions of rdiff must be regenerated.
 
 ChangeLog for JARSYNC.
 

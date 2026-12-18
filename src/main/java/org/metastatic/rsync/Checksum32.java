@@ -43,6 +43,11 @@ public class Checksum32 implements RollingChecksum, Cloneable, java.io.Serializa
     protected final int char_offset;
 
     /**
+     * Whether bytes count as 0 to 255 (librsync) or -128 to 127 (rsync).
+     */
+    private final boolean unsigned;
+
+    /**
      * The first half of the checksum.
      *
      * @since 1.1
@@ -102,7 +107,20 @@ public class Checksum32 implements RollingChecksum, Cloneable, java.io.Serializa
      */
     public Checksum32(int char_offset)
     {
+        this(char_offset, false);
+    }
+
+    /**
+     * Creates a new rolling checksum, choosing how bytes are read. librsync
+     * uses a char offset of 31 and unsigned bytes.
+     *
+     * @param char_offset Added to every byte.
+     * @param unsigned    Whether to treat bytes as unsigned.
+     */
+    public Checksum32(int char_offset, boolean unsigned)
+    {
         this.char_offset = char_offset;
+        this.unsigned = unsigned;
         a = b = 0;
         k = 0;
     }
@@ -115,6 +133,7 @@ public class Checksum32 implements RollingChecksum, Cloneable, java.io.Serializa
     private Checksum32(Checksum32 that)
     {
         this.char_offset = that.char_offset;
+        this.unsigned = that.unsigned;
         this.a = that.a;
         this.b = that.b;
         this.l = that.l;
@@ -162,9 +181,9 @@ public class Checksum32 implements RollingChecksum, Cloneable, java.io.Serializa
      */
     public void roll(byte bt)
     {
-        a -= block[k] + char_offset;
-        b -= l * (block[k] + char_offset);
-        a += bt + char_offset;
+        a -= value(block[k]) + char_offset;
+        b -= l * (value(block[k]) + char_offset);
+        a += value(bt) + char_offset;
         b += a;
         block[k] = bt;
         k++;
@@ -177,8 +196,8 @@ public class Checksum32 implements RollingChecksum, Cloneable, java.io.Serializa
      */
     public void trim()
     {
-        a -= block[k % block.length] + char_offset;
-        b -= l * (block[k % block.length] + char_offset);
+        a -= value(block[k % block.length]) + char_offset;
+        b -= l * (value(block[k % block.length]) + char_offset);
         k++;
         l--;
     }
@@ -202,16 +221,21 @@ public class Checksum32 implements RollingChecksum, Cloneable, java.io.Serializa
 
         for (i = 0; i < block.length - 4; i += 4)
         {
-            b += 4 * (a + block[i]) + 3 * block[i + 1] +
-                    2 * block[i + 2] + block[i + 3] + 10 * char_offset;
-            a += block[i] + block[i + 1] + block[i + 2]
-                    + block[i + 3] + 4 * char_offset;
+            b += 4 * (a + value(block[i])) + 3 * value(block[i + 1]) +
+                    2 * value(block[i + 2]) + value(block[i + 3]) + 10 * char_offset;
+            a += value(block[i]) + value(block[i + 1]) + value(block[i + 2])
+                    + value(block[i + 3]) + 4 * char_offset;
         }
         for (; i < block.length; i++)
         {
-            a += block[i] + char_offset;
+            a += value(block[i]) + char_offset;
             b += a;
         }
+    }
+
+    private int value(byte bt)
+    {
+        return unsigned ? bt & 0xff : bt;
     }
 
     public Object clone()

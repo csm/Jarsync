@@ -7,3 +7,12 @@ This is a simple Java API that implements the basics of the [rsync](http://rsync
 Requires Java 17 or later. Build and test with `mvn verify`.
 
 Take a look at the [Javadocs](http://csm.github.io/Jarsync).
+
+## Using with librsync's rdiff
+
+Jarsync's `org.metastatic.rsync.Rdiff` reads and writes librsync files, but only the
+MD4 and "rollsum" signature format. When making a signature with librsync, ask for it:
+
+    rdiff -H md4 -R rollsum signature OLD SIGNATURE
+
+Deltas need no special options.
