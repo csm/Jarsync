@@ -1,3 +1,10 @@
+1.0.0 (unreleased)
+
+	* New API; see "Upgrading from 0.5" in README.mdown.
+	* Java 17; no runtime dependencies.
+	* Signature and delta files are compatible with librsync.
+	* All code is now MIT licensed.
+
 ChangeLog for JARSYNC.
 
 $Id$
