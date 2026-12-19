@@ -57,6 +57,81 @@ Run with `--help` for the options.
 `mvn verify` builds and tests. The tests exchange files with `rdiff` if it is installed
 (`brew install librsync` or `apt install rdiff`), and skip that part if it is not.
 
+## Publishing to Maven Central
+
+Releases of `org.metastatic:jarsync` are published by the [Publish to Maven Central
+workflow](.github/workflows/publish.yml) when a version tag is pushed.
+
+### One-time setup
+
+1. Wait for the `org.metastatic` namespace to show as verified in the
+   [Central Portal](https://central.sonatype.com/). Generate a publishing user token
+   in your [account settings](https://central.sonatype.com/account). Central gives
+   you a token username and password.
+2. Create a passphrase-protected OpenPGP signing key, if you do not already have
+   one, with `gpg --full-generate-key` (choose RSA, at least 3072 bits). Find its
+   fingerprint and publish the public key so Central can verify the signatures:
+
+   ```sh
+   gpg --list-secret-keys --keyid-format long
+   gpg --keyserver keyserver.ubuntu.com --send-keys YOUR_KEY_FINGERPRINT
+   ```
+
+3. In the [repository environments settings](https://github.com/csm/Jarsync/settings/environments),
+   create an environment named `maven-central`. Under its deployment rules, you can
+   restrict deployments to tags matching `v*`. Add these four environment secrets:
+
+   | Secret | Value |
+   | --- | --- |
+   | `CENTRAL_USERNAME` | Central Portal token username |
+   | `CENTRAL_TOKEN` | Central Portal token password |
+   | `MAVEN_GPG_PRIVATE_KEY` | ASCII-armored private signing key |
+   | `MAVEN_GPG_PASSPHRASE` | Signing key passphrase |
+
+   You can set the secrets using the authenticated GitHub CLI from the repository:
+
+   ```sh
+   gh secret set CENTRAL_USERNAME --env maven-central
+   gh secret set CENTRAL_TOKEN --env maven-central
+   gh secret set MAVEN_GPG_PASSPHRASE --env maven-central
+   gpg --armor --export-secret-keys YOUR_KEY_FINGERPRINT | gh secret set MAVEN_GPG_PRIVATE_KEY --env maven-central
+   ```
+
+   See Central's [token](https://central.sonatype.org/publish/generate-portal-token/)
+   and [GPG](https://central.sonatype.org/publish/requirements/gpg/) documentation.
+
+### Publishing a release
+
+1. Change the version in `pom.xml` from `1.0.0-SNAPSHOT` to `1.0.0` (or the
+   version being released), run `mvn verify`, and commit the release version
+   together with the publishing configuration. Push that commit to GitHub.
+2. Tag the release commit and push the tag:
+
+   ```sh
+   git tag -a v1.0.0 -m 'Release 1.0.0'
+   git push origin v1.0.0
+   ```
+
+3. Watch the [GitHub Actions run](https://github.com/csm/Jarsync/actions/workflows/publish.yml)
+   and the [Central Portal deployments](https://central.sonatype.com/publishing/deployments).
+   The workflow checks the tag against the POM version, runs the tests with `rdiff`,
+   builds the binary, sources and Javadoc JARs, signs them and the POM, then uploads
+   the bundle. Central publishes automatically after successful validation.
+4. After publication succeeds, bump the POM to the next development version
+   (e.g. `1.0.1-SNAPSHOT`) and commit it. Published versions are immutable. If a
+   workflow fails after uploading, check its deployment status in Central before retrying.
+
+Once published, the dependency is available from Maven Central without additional
+repository configuration.
+
+```xml
+<dependency>
+  <groupId>org.metastatic</groupId>
+  <artifactId>jarsync</artifactId>
+  <version>1.0.0</version>
+</dependency>
+```
+
 ## Upgrading from 0.5
 
 1.0 is a new API, and nothing from 0.5 carries over unchanged.

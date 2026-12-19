@@ -1,0 +1,42 @@
+name: Publish to Maven Central
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: maven-central
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          server-id: central
+          server-username-env-var: CENTRAL_USERNAME
+          server-password-env-var: CENTRAL_TOKEN
+      - name: Check release version
+        run: |
+          mvn -B -q org.apache.maven.plugins:maven-help-plugin:3.4.1:evaluate \
+            -Dexpression=project.version -Doutput="$RUNNER_TEMP/maven-version"
+          version=$(cat "$RUNNER_TEMP/maven-version")
+          if [[ "$version" == *-SNAPSHOT || "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Release tag $GITHUB_REF_NAME must match a non-SNAPSHOT Maven version (found $version)."
+            exit 1
+          fi
+      - name: Install rdiff
+        run: sudo apt-get update && sudo apt-get install -y rdiff
+      - name: Publish signed artifacts
+        run: mvn -B -P release -Dgpg.signer=bc clean deploy
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
